@@ -1,4 +1,4 @@
-# Voorspellingen (v0.1-20261122, 2026-11-28 14:38)
+# Voorspellingen (v0.1-20261122, 2026-11-28 22:36)
 
 | Datum | Gevecht | Kans A / B | Markt A | Edge | Unibet A / B | Advies | Inzet € |
 |---|---|---|---|---|---|---|---|
@@ -14,7 +14,7 @@
 | 2026-12-05 | Pavel Andrusca vs Mehemmedeli Osmanli | 62.5% / 37.5% |  |  |  | wacht op odds | 0 |
 | 2026-12-05 | Modestino Rodrigues vs Matthieu Duclos | 43.3% / 56.7% | 44.0% | +0.7% | +116 / -143 | geen value | 0 |
 | 2026-12-05 | Abdul Hussein vs Hecher Sosa | 61.6% / 38.4% | 61.0% | +0.7% | -180 / +143 | geen value | 0 |
-| 2026-12-05 | Gabriel Santos vs Luke Riley | 42.7% / 57.3% | 43.9% | +1.2% | +116 / -143 | geen value | 0 |
+| 2026-12-05 | Gabriel Santos vs Luke Riley | 42.9% / 57.1% | 44.0% | +1.2% | +116 / -143 | geen value | 0 |
 | 2026-12-05 | Elves Brener vs Mateusz Rebecki | 43.9% / 56.1% | 44.6% | +0.7% | +108 / -134 | geen value | 0 |
 | 2026-12-12 | Charles Oliveira vs Diego Lopes | 58.8% / 41.2% | 57.5% | +1.2% | -155 / +123 | geen value | 0 |
 | 2026-12-12 | Sergei Pavlovich vs Alex Pereira | 66.4% / 33.6% | 63.4% | +3.0% | -200 / +160 | geen value | 0 |
