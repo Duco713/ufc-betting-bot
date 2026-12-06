@@ -1,1 +1,21 @@
-{}
+{
+  "ufc-fn-2026-12-05": {
+    "bron": "https://www.ufc.com/news/ufc-saudi-arabia-results-adesanya-vs-kopylov",
+    "gevechten": [
+      {"a": "Israel Adesanya", "b": "Shara Magomedov", "uitslag": "afgelast"},
+      {"winnaar": "Ian Machado Garry", "verliezer": "Yaroslav Amosov", "methode": "KO/TKO", "ronde": 4},
+      {"a": "Serghei Spivac", "b": "Mario Pinto", "uitslag": "afgelast"},
+      {"winnaar": "Levan Chokheli", "verliezer": "Islam Dulatov", "methode": "Decision", "ronde": 3},
+      {"winnaar": "Mairon Santos", "verliezer": "Akbar Abdullaev", "methode": "KO/TKO", "ronde": 2},
+      {"winnaar": "Magomed Tuchalov", "verliezer": "Ion Cuțelaba", "methode": "Decision", "ronde": 3},
+      {"winnaar": "Jafel Filho", "verliezer": "Bruno Silva", "methode": "Submission", "ronde": 1},
+      {"winnaar": "Uran Satybaldiev", "verliezer": "Ivan Gnizditskiy", "methode": "KO/TKO", "ronde": 2},
+      {"winnaar": "JunYong Park", "verliezer": "Marco Tulio", "methode": "Decision", "ronde": 3},
+      {"winnaar": "Pavel Andrusca", "verliezer": "Mehemmedeli Osmanli", "methode": "Decision", "ronde": 3},
+      {"winnaar": "Matthieu Duclos", "verliezer": "Modestino Rodrigues", "methode": "Decision", "ronde": 3},
+      {"winnaar": "Abdul Hussein", "verliezer": "Hecher Sosa", "methode": "Decision", "ronde": 3},
+      {"winnaar": "Luke Riley", "verliezer": "Gabriel Santos", "methode": "Decision", "ronde": 3},
+      {"winnaar": "Elves Brener", "verliezer": "Mateusz Rebecki", "methode": "KO/TKO", "ronde": 2}
+    ]
+  }
+}
