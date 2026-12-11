@@ -1,4 +1,4 @@
-# Voorspellingen (v0.1-20261122, 2026-12-11 10:11)
+# Voorspellingen (v0.1-20261122, 2026-12-11 21:15)
 
 | Datum | Gevecht | Kans A / B | Markt A | Edge | Unibet A / B | Advies | Inzet € |
 |---|---|---|---|---|---|---|---|
