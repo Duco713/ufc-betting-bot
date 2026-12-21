@@ -108,6 +108,7 @@ Opties: `--delay 1.5` (trager scrapen), `--db pad/naar.duckdb`.
 | `fights` | id, event, vechter A/B, uitslag, winnaar, klasse, titelgevecht, methode, ronde, tijd, rondeformat, scheidsrechter, bonussen, plek op de kaart |
 | `fight_stats_round` | per gevecht × vechter × ronde (ronde 0 = totaal): KD, sig/total strikes, takedowns, sub-pogingen, reversals, controletijd, hoofd/lichaam/benen, afstand/clinch/grond (telkens landed + attempted) |
 | `odds_snapshots` | per meting × gevecht × bookmaker: moneyline beide vechters (BestFightOdds). Consensus = mediaan van echte bookmakers; alleen Polymarket/Kalshi = indicatief, geen virtuele inzet |
+| `prop_snapshots` | per meting × gevecht × prop × bookmaker: prop-odds (manier van winnen, rondes, beslissing) ja/nee, sinds 21 dec 2026 bij elke verversing; terug-gevuld uit bewaarde pagina's vanaf 26 nov + slotlijnen van 12 events (okt-dec) als `bestfightodds_archive`. Voor een latere props-test |
 | `upcoming_fights` | komende gevechten (wordt bij elke `--upcoming` volledig ververst) |
 
 Let op: `fighters.record_*` is het record van **nu** (niet point-in-time); gebruik dat niet als feature (PLAN.md §5).

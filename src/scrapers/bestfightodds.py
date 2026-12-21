@@ -74,8 +74,26 @@ def _book_name(th) -> str:
     return t
 
 
+def _row_odds(r1, r2, books) -> dict:
+    c1, c2 = r1.find_all(["th", "td"]), (r2.find_all(["th", "td"]) if r2 is not None else [])
+    odds = {}
+    for i, book in enumerate(books):
+        if i == 0 or not book or book == "Props" or i >= len(c1):
+            continue
+        o1 = _odds(c1[i].get_text(" ", strip=True))
+        o2 = _odds(c2[i].get_text(" ", strip=True)) if i < len(c2) else None
+        if o1 is not None:
+            odds[book] = (o1, o2)
+    return odds
+
+
+def _label(th) -> str:
+    return th.get_text(" ", strip=True).replace("\u00bd", ".5").replace("&#189;", ".5").replace(" .5", ".5")
+
+
 def parse_page(html: str) -> list[dict]:
-    """Alle events op een pagina: [{name, url, date_text, fights: [{matchup_id, f1, f2, odds: {book: (o1, o2)}}]}]"""
+    """Alle events op een pagina: [{name, url, date_text, fights: [{matchup_id, f1, f2, odds: {book: (o1, o2)},
+    props: [{prop, prop_no, odds: {book: (ja, nee)}}]}]}]. Props (rijen met class 'pr') horen bij het gevecht erboven."""
     soup = BeautifulSoup(html, "lxml")
     events = []
     for wrap in soup.select("div.table-outer-wrapper"):
@@ -90,30 +108,55 @@ def parse_page(html: str) -> list[dict]:
         t = tables[-1]
         books = [_book_name(th) for th in t.select("thead th")]
         rows = [r for r in t.select("tbody tr") if r.find("th")]
-        fights = []
-        for r1, r2 in zip(rows[0::2], rows[1::2]):
-            n1, n2 = r1.find("th").get_text(" ", strip=True), r2.find("th").get_text(" ", strip=True)
-            tag = r1.find(attrs={"data-admin-matchup": True})
-            mid = tag.get("data-admin-matchup") if tag else None
-            if not mid:  # sommige rijen (bv. props/futures) hebben geen matchup-id
-                mid = f"name:{norm_name(n1)}|{norm_name(n2)}"
-            c1, c2 = r1.find_all(["th", "td"]), r2.find_all(["th", "td"])
-            odds = {}
-            for i, book in enumerate(books):
-                if i == 0 or not book or book == "Props" or i >= len(c1) or i >= len(c2):
-                    continue
-                o1, o2 = _odds(c1[i].get_text(" ", strip=True)), _odds(c2[i].get_text(" ", strip=True))
-                if o1 is not None and o2 is not None:
-                    odds[book] = (o1, o2)
-            if re.match(r"(over|under|fight )", n1, re.I):  # props, geen moneyline
+        fights, i = [], 0
+        while i < len(rows):
+            r = rows[i]
+            if "pr" in (r.get("class") or []):            # prop: ja-rij + nee-rij
+                r2 = rows[i + 1] if i + 1 < len(rows) and "pr" in (rows[i + 1].get("class") or []) else None
+                if fights:
+                    o = _row_odds(r, r2, books)
+                    if o:
+                        fights[-1]["props"].append({"prop": _label(r.find("th")),
+                                                    "prop_no": _label(r2.find("th")) if r2 is not None else None, "odds": o})
+                i += 2 if r2 is not None else 1
                 continue
-            fights.append({"matchup_id": mid, "f1": n1, "f2": n2, "odds": odds})
+            if i + 1 >= len(rows):
+                break
+            r2 = rows[i + 1]
+            n1, n2 = r.find("th").get_text(" ", strip=True), r2.find("th").get_text(" ", strip=True)
+            tag = r.find(attrs={"data-admin-matchup": True})
+            mid = tag.get("data-admin-matchup") if tag else None
+            if not mid:  # sommige rijen (bv. futures) hebben geen matchup-id
+                mid = f"name:{norm_name(n1)}|{norm_name(n2)}"
+            odds = {b: v for b, v in _row_odds(r, r2, books).items() if v[1] is not None}
+            if not re.match(r"(over|under|fight )", n1, re.I):
+                fights.append({"matchup_id": mid, "f1": n1, "f2": n2, "odds": odds, "props": []})
+            i += 2
         events.append({"name": name, "url": BASE + a["href"] if a else None,
                        "date_text": date_m.group(1) if date_m else None, "fights": fights})
     return events
 
 
 # ------------------------------------------------------------------ opslaan
+PROPS_DDL = """
+CREATE TABLE IF NOT EXISTS prop_snapshots (
+    captured_at TIMESTAMP, source VARCHAR, event_name VARCHAR, matchup_id VARCHAR, fighter_1 VARCHAR, fighter_2 VARCHAR,
+    prop VARCHAR, prop_no VARCHAR, book VARCHAR, odds_yes INTEGER, odds_no INTEGER,
+    PRIMARY KEY (captured_at, matchup_id, prop, book)
+);
+"""
+
+
+def store_props(con, events: list[dict], ts: datetime, source: str = "bestfightodds") -> int:
+    """Prop-odds (manier van winnen, rondes, ...) per gevecht en bookmaker, voor latere tests."""
+    con.execute(PROPS_DDL)
+    rows = [[ts, source, ev["name"], f["matchup_id"], f["f1"], f["f2"], pr["prop"], pr["prop_no"], book, oy, on]
+            for ev in events for f in ev["fights"] for pr in f.get("props", []) for book, (oy, on) in pr["odds"].items()]
+    if rows:
+        con.executemany("INSERT OR REPLACE INTO prop_snapshots VALUES (?,?,?,?,?,?,?,?,?,?,?)", rows)
+    return len(rows)
+
+
 def store(con, events: list[dict], ts: datetime) -> int:
     con.execute(DDL)
     n = 0
@@ -193,7 +236,8 @@ def main(argv=None) -> int:
     events = parse_page(html)
     con = db.connect(a.db)
     n = store(con, events, ts)
-    print(f"Snapshot {ts:%Y-%m-%d %H:%M} UTC: {n} odds-regels")
+    npr = store_props(con, events, ts)
+    print(f"Snapshot {ts:%Y-%m-%d %H:%M} UTC: {n} odds-regels, {npr} prop-regels")
     for ev in events:
         with_odds = sum(1 for f in ev["fights"] if f["odds"])
         print(f"  {ev['name']:<28} {ev['date_text'] or '':<14} {len(ev['fights']):>2} gevechten, {with_odds} met odds")

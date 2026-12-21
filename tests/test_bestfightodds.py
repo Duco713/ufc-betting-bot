@@ -1,3 +1,6 @@
+from datetime import datetime
+
+from src import db
 from src.scrapers.bestfightodds import _consensus, dec_to_am, am_to_dec, parse_page
 
 HTML = """
@@ -47,3 +50,27 @@ def test_history_only_same_kind(tmp_path):
     o = odds_for(con, "C D", "A B")
     assert o["kind"] == "sportsbooks" and (o["odds_a"], o["odds_b"]) == (-350, 250)
     assert len(o["history"]) == 1 and o["opening"]["odds_a"] == -350
+
+
+PROPS_PAGE = """<div class="table-outer-wrapper"><div class="table-header"><a href="/events/x-1">UFC X</a> Odds December 12th</div>
+<table class="odds-table"><thead><tr><th></th><th>FanDuel</th><th>Unibet</th><th>Props</th></tr></thead><tbody>
+<tr><th><span data-admin-matchup="77">Jared Gordon</span></th><td>+190</td><td>+188</td><td></td></tr>
+<tr><th>King Green</th><td>-230</td><td>-240</td><td></td></tr>
+<tr class="pr"><th>Fight goes to decision</th><td>+126</td><td>+125</td><td></td></tr>
+<tr class="pr"><th>Fight doesn't go to decision</th><td>-162</td><td>-167</td><td></td></tr>
+<tr class="pr"><th>Green wins by TKO/KO</th><td>+200</td><td>+185</td><td></td></tr>
+<tr class="pr"><th>Any other result</th><td>n/a</td><td></td><td></td></tr>
+</tbody></table></div>"""
+
+
+def test_props_belong_to_fight_and_are_not_moneylines(tmp_path):
+    from src.scrapers.bestfightodds import parse_page, store_props
+    ev = parse_page(PROPS_PAGE)
+    assert len(ev[0]["fights"]) == 1                      # props zijn geen extra 'gevechten'
+    f = ev[0]["fights"][0]
+    assert f["odds"]["Unibet"] == (188, -240)
+    assert [p["prop"] for p in f["props"]] == ["Fight goes to decision", "Green wins by TKO/KO"]
+    assert f["props"][0]["odds"]["Unibet"] == (125, -167)
+    assert f["props"][1]["odds"]["Unibet"] == (185, None)  # alleen 'ja'-kant
+    con = db.connect(str(tmp_path / "p.duckdb"))
+    assert store_props(con, ev, datetime(2026, 12, 12)) == 4
