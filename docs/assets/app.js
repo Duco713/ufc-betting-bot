@@ -247,6 +247,7 @@ function pageOverzicht() {
     <div class="kpi"><div class="l">Log-loss model / markt</div><div class="v">${PP.n_market ? num(PP.model_log_loss_same, 3) + `<span class="mut" style="font-size:15px"> / ${num(PP.market_log_loss, 3)}</span>` : "–"}</div><div class="s">${PP.n_market ? (PP.model_log_loss_same < PP.market_log_loss ? "▲ beter dan markt" : "▼ markt is beter") : "lager = beter"}</div></div>
   </div>
   ${adviesCard(ev)}
+  ${strategyCard()}
   <div class="grid g21">
     <div class="card"><h3>Bankroll (paper trading)</h3>
       ${curve.length > 1 ? lineChart({ series: [{ pts: curve, color: "#22c55e", area: true }], yfmt: v => "€" + Math.round(v).toLocaleString("nl-NL"), xfmt: v => fdateShort(new Date(v).toISOString().slice(0, 10)), baseline: D.meta.bankroll }) : `<div class="empty">Nog geen resultaten: de test begint op 5 december.<br>Hier verschijnt dan de bankroll van de model-bets.</div>`}
@@ -470,6 +471,22 @@ function tipstersCard() {
     <div class="note">Picks worden vóór het event met tijdstip vastgelegd. "Model (zelfde)" en "Favoriet (zelfde)" = hoe vaak ons model en simpelweg de favoriet goed zaten op precies dezelfde gevechten. ROI = 1 eenheid per pick op de Unibet-prijs van dat moment. Pas na veel picks zegt dit iets.</div></div>`;
 }
 /* automatisch vastgezette model-bets (zelfde voor iedereen) */
+/* twee papieren strategieën naast elkaar: vastzetten op de vechtdag vs. direct bij de eerste value */
+function strategyCard() {
+  const rows = [["🔒 Vechtdag 09:00", D.paper || {}, D.bets || []], ["⚡ Direct bij eerste value", D.paper_early || {}, D.bets_early || []]];
+  const done = B => B.filter(b => ["W", "L", "push"].includes(b.result));
+  const E = D.bets_early || [];
+  return `<div class="card" style="margin-bottom:14px"><h3>Wanneer inzetten? Twee strategieën naast elkaar</h3>
+    <div class="tw"><table><tr><th>Strategie</th><th class="num">Bets</th><th class="num">Open</th><th class="num">Inzet</th><th class="num">W/V</th><th class="num">ROI</th><th class="num">Gem. CLV</th></tr>
+    ${rows.map(([l, P, B]) => `<tr><td><b>${l}</b></td><td class="num">${done(B).length}</td><td class="num">${B.filter(b => b.result === "open").length}</td><td class="num">${P.staked ? eur(P.staked) : "–"}</td>
+      <td class="num ${P.pnl > 0 ? "up" : P.pnl < 0 ? "down" : ""}">${P.staked ? eur(P.pnl) : "–"}</td><td class="num">${P.staked ? spct(P.roi) : "–"}</td>
+      <td class="num ${P.avg_clv > 0 ? "up" : P.avg_clv < 0 ? "down" : ""}">${P.avg_clv != null ? spct(P.avg_clv) : "–"}</td></tr>`).join("")}</table></div>
+    ${E.length ? `<div class="tw" style="margin-top:10px"><table><tr><th>Vastgelegd</th><th>Gevecht</th><th>Pick</th><th class="num">Odds</th><th class="num">Slotodds</th><th class="num">CLV</th><th class="num">Inzet</th><th>Uitslag</th></tr>
+      ${E.map(b => `<tr><td>${esc(String(b.placed_at).slice(0, 16).replace("T", " "))}</td><td>${esc(b.fight || b.fight_id)}</td><td><b>${esc(b.pick_name)}</b></td><td class="num">${num(b.odds_taken)}</td>
+        <td class="num">${b.odds_closing ? num(b.odds_closing) : "–"}</td><td class="num ${b.clv > 0 ? "up" : b.clv < 0 ? "down" : ""}">${b.clv != null ? spct(b.clv) : "–"}</td><td class="num">${eur(b.stake)}</td>
+        <td>${b.result === "open" ? `<span class="tag wait">open</span>` : `<span class="tag ${b.result === "W" ? "bet" : ""}">${esc(b.result)}</span>`}</td></tr>`).join("")}</table></div>` : ""}
+    <div class="note">🔒 = het officiële advies, vastgezet op de vechtdag om 09:00 (laat nieuws telt nog mee). ⚡ = een papieren bet op het eerste moment dat het dashboard 'inzetten' gaf, daarna nooit aangepast (betere prijs als de markt naar het model toe beweegt). Zelfde regels en limieten. Bets van 5 en 12 dec voor ⚡ zijn achteraf nagebouwd uit de dashboard-historie. Pas na tientallen bets zegt het verschil echt iets.</div></div>`;
+}
 function modelBetsCard() {
   const P = D.paper || {}, B = D.bets || [];
   const k = (l, v, sub = "") => `<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div><div class="s">${sub}</div></div>`;
@@ -495,7 +512,7 @@ function pageBets() {
   const avgOdds = LOCAL_BETS.length ? LOCAL_BETS.reduce((s, b) => s + b.odds, 0) / LOCAL_BETS.length : null;
   const advised = allFights().map(f => ({ f, a: advice(f) })).filter(x => x.a.status === "bet" && !LOCAL_BETS.some(b => b.fight_id === x.f.id));
   const opts = allFights().filter(f => f.card !== "onbevestigd").map(f => `<option value="${f.id}">${esc(f.event.name.split(":")[0])}: ${esc(f.a.name)} vs ${esc(f.b.name)}</option>`).join("");
-  return ph("Bet-log (paper trading)", { sub: "Je virtuele inzetten worden alleen in deze browser bewaard. Vastzetten vóór het gevecht, daarna niet meer wijzigen: dat houdt de test eerlijk." }) + modelBetsCard() + tipstersCard() + `
+  return ph("Bet-log (paper trading)", { sub: "Je virtuele inzetten worden alleen in deze browser bewaard. Vastzetten vóór het gevecht, daarna niet meer wijzigen: dat houdt de test eerlijk." }) + modelBetsCard() + strategyCard() + tipstersCard() + `
   <div class="kpis">
     <div class="kpi"><div class="l">Totaal bets</div><div class="v">${LOCAL_BETS.length}</div></div>
     <div class="kpi"><div class="l">Winst%</div><div class="v">${sb.length ? pct(sb.filter(b => b.result === "W").length / sb.length) : "–"}</div></div>

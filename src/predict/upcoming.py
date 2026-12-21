@@ -58,6 +58,9 @@ CREATE TABLE IF NOT EXISTS bets (
     stake DOUBLE, result VARCHAR, pnl DOUBLE, clv DOUBLE, note VARCHAR
 );
 """
+# Twee papieren strategieën naast elkaar (sinds 21-12-2026):
+#   lock  = advies van de vechtdag om 09:00 (de officiële model-bets)
+#   early = bet op het eerste moment dat het advies 'inzetten' geeft, daarna nooit meer veranderd
 
 
 def upcoming_rows(con, data: dict) -> tuple[pd.DataFrame, list[dict]]:
@@ -122,6 +125,9 @@ def main(argv=None) -> int:
     con = db.connect(a.db)
     con.execute(PREDICTIONS_DDL)
     con.execute("ALTER TABLE predictions ADD COLUMN IF NOT EXISTS odds_info VARCHAR")
+    con.execute("ALTER TABLE bets ADD COLUMN IF NOT EXISTS strategy VARCHAR")
+    con.execute("UPDATE bets SET strategy='lock' WHERE strategy IS NULL")
+    early_done = dict(con.execute("SELECT fight_id, stake FROM bets WHERE strategy='early'").fetchall())
     data = json.loads(UPCOMING_JSON.read_text())
     up, meta = upcoming_rows(con, data)
     locked = {r[0] for r in con.execute(
@@ -134,7 +140,7 @@ def main(argv=None) -> int:
     U["p_model"] = (p_lr + p_gbm) / 2
     ms = method_shares(con)
     now = datetime.now()
-    out, report, new_bets = [], [], []
+    out, report, new_bets, early_bets = [], [], [], []
     for i, m in enumerate(meta):
         r = U.iloc[i]
         pm = float(r.p_model)
@@ -184,13 +190,17 @@ def main(argv=None) -> int:
         }
         if m["fight_id"] not in locked:  # vastgezet = bevroren: niet overschrijven
             out.append(rec)
-        if pick and lock_now:
+        if pick and m["fight_id"] not in locked:
             dd = float(am_to_dec(bo[0] if pick == m["a"] else bo[1]))
             db_bet = {"bet_id": f"{m['fight_id']}-{version}", "fight_id": m["fight_id"], "model_version": version,
                       "placed_at": now, "pick_id": m["a_id"] if pick == m["a"] else m["b_id"], "pick_name": pick,
                       "odds_taken": dd, "prob": pf if pick == m["a"] else 1 - pf, "stake": round(stake, 2),
                       "result": "open"}
-            new_bets.append({**db_bet, "event_id": m["event"]["id"]})
+            if lock_now:
+                new_bets.append({**db_bet, "strategy": "lock", "event_id": m["event"]["id"]})
+            if m["fight_id"] not in early_done:
+                early_bets.append({**db_bet, "bet_id": db_bet["bet_id"] + "-early", "strategy": "early",
+                                   "note": "eerste moment met value", "event_id": m["event"]["id"]})
         report.append(f"| {m['event']['datum']} | {m['a']} vs {m['b']} | {pf:.1%} / {1 - pf:.1%} | "
                       f"{'' if mkt is None else f'{mkt:.1%}'} | {'' if edge is None else f'{edge:+.1%}'} | "
                       f"{'' if not bo else f'{bo[0]:+d} / {bo[1]:+d}'} | "
@@ -202,7 +212,18 @@ def main(argv=None) -> int:
         if tot > MAX_EVENT * BANKROLL:
             for b in evb:
                 b["stake"] = round(b["stake"] * MAX_EVENT * BANKROLL / tot, 2)
-    for b in new_bets:
+    # vroege bets: dezelfde 6%-grens per event, inclusief eerder geplaatste vroege bets
+    ev_of = {mm["fight_id"]: mm["event"]["id"] for mm in meta}
+    for ev_id in {b["event_id"] for b in early_bets}:
+        evb = [b for b in early_bets if b["event_id"] == ev_id]
+        room = MAX_EVENT * BANKROLL - sum(st for fid, st in early_done.items() if ev_of.get(fid) == ev_id)
+        tot = sum(b["stake"] for b in evb)
+        for b in evb:
+            b["stake"] = round(b["stake"] * min(1.0, max(room, 0) / tot), 2) if tot else 0
+    early_bets = [b for b in early_bets if b["stake"] > 0]
+    if early_bets:
+        print(f"Vroeg vastgelegd: {len(early_bets)} papieren bet(s): " + ", ".join(b["pick_name"] for b in early_bets))
+    for b in new_bets + early_bets:
         b.pop("event_id")
         con.execute(f"INSERT OR REPLACE INTO bets ({', '.join(b)}) VALUES ({', '.join('?' * len(b))})", list(b.values()))
     if new_bets or any(r["locked_at"] for r in out):

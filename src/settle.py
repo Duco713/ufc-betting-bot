@@ -65,6 +65,7 @@ def settle(con, results: dict, events: dict) -> list[dict]:
     con.execute(PREDICTIONS_DDL)
     con.execute(RESULTS_DDL)
     preds = con.execute("SELECT * FROM predictions WHERE locked_at IS NOT NULL").df()
+    con.execute("ALTER TABLE bets ADD COLUMN IF NOT EXISTS strategy VARCHAR")
     bets = con.execute("SELECT * FROM bets").df()
     now = datetime.now()
     summary = []
@@ -108,11 +109,13 @@ def settle(con, results: dict, events: dict) -> list[dict]:
     return summary
 
 
-def scorecard(con) -> dict:
-    """Totaalscore paper trading (alle afgerekende events)."""
+def scorecard(con, strategy: str = "lock") -> dict:
+    """Totaalscore paper trading (alle afgerekende events). strategy: 'lock' (vechtdag 09:00) of 'early'."""
     con.execute(RESULTS_DDL)
+    con.execute("ALTER TABLE bets ADD COLUMN IF NOT EXISTS strategy VARCHAR")
     R = con.execute("SELECT * FROM paper_results WHERE y_a IS NOT NULL").df()
-    B = con.execute("SELECT * FROM bets WHERE result IN ('W','L','push')").df()
+    B = con.execute("SELECT * FROM bets WHERE result IN ('W','L','push') AND coalesce(strategy, 'lock') = ?",
+                    [strategy]).df()
     out = {"fights": len(R), "bets": len(B)}
     if len(R):
         p = R.prob_final_a.clip(1e-6, 1 - 1e-6)

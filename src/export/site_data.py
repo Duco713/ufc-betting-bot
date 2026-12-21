@@ -148,7 +148,8 @@ def main(argv=None) -> int:
     # ---------------- paper trading: vastgezette bets + uitslagen
     con.execute(RESULTS_DDL)
     res_idx = con.execute("SELECT * FROM paper_results").df().set_index("fight_id")
-    bet_rows = con.execute("SELECT * FROM bets").df()
+    con.execute("ALTER TABLE bets ADD COLUMN IF NOT EXISTS strategy VARCHAR")
+    bet_rows = con.execute("SELECT * FROM bets WHERE coalesce(strategy, 'lock') = 'lock'").df()
     bet_idx = bet_rows.set_index("fight_id") if len(bet_rows) else bet_rows
 
     def fight_result(fid):
@@ -327,9 +328,12 @@ def main(argv=None) -> int:
         ],
     }
 
-    open_bets = con.execute("""SELECT b.*, p.event_id, p.event_date, p.fighter_a_name || ' vs ' || p.fighter_b_name AS fight
+    all_bets = con.execute("""SELECT b.*, coalesce(b.strategy, 'lock') AS strat, p.event_id, p.event_date,
+               p.fighter_a_name || ' vs ' || p.fighter_b_name AS fight
         FROM bets b LEFT JOIN predictions p ON p.fight_id=b.fight_id AND p.model_version=b.model_version
-        ORDER BY b.placed_at""").df().to_dict("records")
+        ORDER BY b.placed_at""").df()
+    open_bets = all_bets[all_bets.strat == "lock"].to_dict("records")
+    early_bets = all_bets[all_bets.strat == "early"].to_dict("records")
     site = {
         "meta": {"version": version, "trained_until": bundle["trained_until"], "generated_at": datetime.now(),
                  "edge_min": EDGE_MIN, "kelly": KELLY_FRAC, "max_stake": MAX_STAKE, "bankroll": 1000},
@@ -340,7 +344,8 @@ def main(argv=None) -> int:
                                 "hit": float(bets.won.mean()), "bankroll": float(bets.bank.iloc[-1]),
                                 "max_dd": float((1 - bets.bank / bets.bank.cummax()).max()),
                                 "curve": [{"date": r.date, "bank": r.bank} for r in bets.iloc[::5].itertuples()]}},
-        "bets": open_bets, "paper": scorecard(con), "tipsters": tip_scoreboard(con), "status": status,
+        "bets": open_bets, "paper": scorecard(con),
+        "bets_early": early_bets, "paper_early": scorecard(con, "early"), "tipsters": tip_scoreboard(con), "status": status,
         "advies": json.loads(ADVIES_JSON.read_text()) if ADVIES_JSON.exists() else {},
     }
     (OUT / "site.json").write_text(json.dumps(clean(site), ensure_ascii=False))

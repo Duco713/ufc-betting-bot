@@ -48,3 +48,16 @@ def test_settle_loss_and_draw(tmp_path):
     assert con.execute("SELECT result, pnl FROM bets").fetchall()[0] == ("L", -20)
     settle(con, {"ev1": {"gevechten": [{"a": "Bravo Two", "b": "Alpha One", "uitslag": "draw"}]}}, {"ev1": EV})
     assert con.execute("SELECT result, pnl FROM bets").fetchall()[0] == ("push", 0)
+
+
+def test_scorecard_keeps_strategies_apart(tmp_path):
+    con = _setup(tmp_path)
+    con.execute("ALTER TABLE bets ADD COLUMN IF NOT EXISTS strategy VARCHAR")
+    con.execute("""INSERT INTO bets (bet_id, fight_id, model_version, placed_at, pick_id, pick_name, odds_taken, prob, stake, result, strategy)
+        VALUES ('b1-early','ev1-01','v','2026-12-01 08:00','ida','Alpha One',2.5,0.6,10,'open','early')""")
+    res = {"ev1": {"bron": "test", "gevechten": [{"winnaar": "Alpha One", "verliezer": "Bravo Two", "methode": "KO/TKO", "ronde": 1}]}}
+    settle(con, res, {"ev1": EV})
+    lock, early = scorecard(con), scorecard(con, "early")
+    assert lock["bets"] == 1 and lock["pnl"] == pytest.approx(20)          # oude bet zonder strategie telt als 'lock'
+    assert early["bets"] == 1 and early["pnl"] == pytest.approx(15)
+    assert early["avg_clv"] == pytest.approx(2.5 / 1.8 - 1)
